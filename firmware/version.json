@@ -1,5 +1,5 @@
 {
   "version": "1.0.0",
-  "firmware_url": "https://github.com/YOUR_USERNAME/3D-Bee-Buddy-OTA/releases/download/v1.0.0/buddy-firmware.bin",
+  "firmware_url": "https://github.com/almamun0101/desk-buddy/releases/download/v1.0.0/buddy-firmware.bin",
   "release_notes": "Initial OTA demo release"
 }
