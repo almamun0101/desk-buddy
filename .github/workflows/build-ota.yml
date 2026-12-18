@@ -1,0 +1,66 @@
+name: Build and publish ESP8266 OTA
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "firmware/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Configure Arduino CLI
+        run: |
+          arduino-cli config init
+          arduino-cli core update-index
+          arduino-cli core install esp8266:esp8266
+
+      - name: Install libraries
+        run: |
+          arduino-cli lib install "Adafruit GFX Library"
+          arduino-cli lib install "Adafruit SH110X"
+          arduino-cli lib install "VL53L0X"
+
+      - name: Set build number and compile
+        shell: bash
+        run: |
+          BUILD="${GITHUB_RUN_NUMBER}"
+          sed -i -E "s/^#define FW_BUILD [0-9]+/#define FW_BUILD ${BUILD}/" DeskBuddy/DeskBuddy.ino
+          sed -i -E "s/^#define FW_VERSION \"[^\"]+\"/#define FW_VERSION \"7.1.${BUILD}\"/" DeskBuddy/DeskBuddy.ino
+          mkdir -p build firmware
+          arduino-cli compile \
+            --fqbn esp8266:esp8266:d1_mini \
+            --build-path build \
+            --output-dir build \
+            DeskBuddy
+          BIN="$(find build -maxdepth 1 -type f -name '*.bin' ! -name '*-bootloader*' | head -n 1)"
+          test -n "$BIN"
+          cp "$BIN" firmware/DeskBuddy.bin
+          cat > firmware/version.json <<EOF
+          {
+            "build": ${BUILD},
+            "version": "7.1.${BUILD}",
+            "firmware_url": "https://raw.githubusercontent.com/almamun0101/desk-buddy/main/firmware/DeskBuddy.bin"
+          }
+          EOF
+
+      - name: Publish firmware and manifest
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add firmware/DeskBuddy.bin firmware/version.json
+          git commit -m "Publish OTA firmware build ${GITHUB_RUN_NUMBER}" || echo "No firmware changes"
+          git push

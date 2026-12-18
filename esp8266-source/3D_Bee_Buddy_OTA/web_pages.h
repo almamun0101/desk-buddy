@@ -59,9 +59,7 @@
 #include <ESP8266WebServer.h>
 #include <ESP8266mDNS.h>
 #include <ESP8266HTTPClient.h>
-#include <ESP8266httpUpdate.h>
 #include <WiFiClientSecure.h>
-#include <ArduinoJson.h>
 #include <DNSServer.h>
 #include <EEPROM.h>
 #include <Wire.h>
@@ -205,10 +203,6 @@ void renderFrame();
 void startupAnimation();
 void bootLog(const char* s);
 bool connectWiFi();
-void checkForUpdate();
-bool isNewerVersion(const String& remote, const String& local);
-String otaManifestURL();
-void otaScreen(const String& a, const String& b = "", const String& c = "");
 void scanToCache();
 void startSetupAP();
 void stopSetupAP();
@@ -312,15 +306,6 @@ const char* DEFAULT_PASS = "01112026";
 #define OTA_PASS            "buddy1234"      // CHANGE THIS
 #define OTA_FOLLOW_REDIRECTS 1               // set 0 if "setFollowRedirects" gives a compile error (old ESP8266 core)
 #define TZ_OFFSET_SECONDS   (6 * 3600)       // UTC+6
-
-// ---- GitHub OTA configuration
-#define FW_VERSION              "1.0.0"
-#define GITHUB_OWNER            "almamun0101"
-#define GITHUB_REPO             "desk-buddy"
-#define GITHUB_BRANCH           "main"
-#define OTA_CHECK_INTERVAL_MS   60000UL
-#define OTA_COUNTDOWN_SECONDS   5
-
 
 #define BRIEFING_HOUR       7                // morning weather briefing time
 #define BRIEFING_MIN        30
@@ -606,9 +591,6 @@ int lastChimeHour = -1, lastReminderKey = -1;
 
 // network / telegram
 bool apMode = false, mdnsOn = false;
-unsigned long lastOtaCheck = 0;
-bool otaUpdateInProgress = false;
-bool otaCheckedThisConnection = false;
 bool wifiConnectPending = false, wifiConnectFailed = false;
 unsigned long wifiConnectStart = 0;
 unsigned long restartAt = 0;
@@ -4534,142 +4516,6 @@ void stopSetupAP() {
   apMode = false;
 }
 
-// ======================= GITHUB OTA =======================
-
-String otaManifestURL() {
-  return String("https://raw.githubusercontent.com/") +
-    GITHUB_OWNER + "/" + GITHUB_REPO + "/" +
-    GITHUB_BRANCH + "/firmware/version.json";
-}
-
-void otaScreen(const String& a, const String& b, const String& c) {
-  display.clearDisplay();
-  display.setTextColor(SH110X_WHITE);
-  display.setTextSize(1);
-  display.setCursor(0, 0);
-  display.println("3D BEE DESK BUDDY");
-  display.drawLine(0, 11, 127, 11, SH110X_WHITE);
-  display.setCursor(0, 19);
-  display.println(a);
-  if (b.length()) display.println(b);
-  if (c.length()) display.println(c);
-  display.display();
-}
-
-bool isNewerVersion(const String& remote, const String& local) {
-  int r1 = 0, r2 = 0, r3 = 0;
-  int l1 = 0, l2 = 0, l3 = 0;
-  if (sscanf(remote.c_str(), "%d.%d.%d", &r1, &r2, &r3) != 3) return false;
-  if (sscanf(local.c_str(), "%d.%d.%d", &l1, &l2, &l3) != 3) return false;
-  if (r1 != l1) return r1 > l1;
-  if (r2 != l2) return r2 > l2;
-  return r3 > l3;
-}
-
-void checkForUpdate() {
-  if (WiFi.status() != WL_CONNECTED || otaUpdateInProgress) return;
-
-  Serial.println("[OTA] Checking GitHub...");
-  Serial.println(otaManifestURL());
-
-  WiFiClientSecure client;
-  // Demonstration setting. For production, use certificate validation.
-  client.setInsecure();
-
-  HTTPClient https;
-  if (!https.begin(client, otaManifestURL())) {
-    Serial.println("[OTA] HTTPS begin failed");
-    return;
-  }
-
-  https.setTimeout(12000);
-  int httpCode = https.GET();
-  Serial.printf("[OTA] Manifest HTTP: %d\n", httpCode);
-
-  if (httpCode != HTTP_CODE_OK) {
-    https.end();
-    Serial.println("[OTA] Manifest request failed");
-    return;
-  }
-
-  String payload = https.getString();
-  https.end();
-
-  StaticJsonDocument<768> doc;
-  DeserializationError error = deserializeJson(doc, payload);
-  if (error) {
-    Serial.println("[OTA] Invalid version.json");
-    return;
-  }
-
-  String remoteVersion = doc["version"] | "";
-  String firmwareURL = doc["firmware_url"] | "";
-
-  Serial.printf("[OTA] Current version: %s\n", FW_VERSION);
-  Serial.printf("[OTA] Latest version: %s\n", remoteVersion.c_str());
-
-  if (!remoteVersion.length() || !firmwareURL.startsWith("https://")) {
-    Serial.println("[OTA] Missing version or invalid firmware_url");
-    return;
-  }
-
-  if (!isNewerVersion(remoteVersion, String(FW_VERSION))) {
-    Serial.println("[OTA] Buddy is up to date");
-    return;
-  }
-
-  otaUpdateInProgress = true;
-  Serial.println("[OTA] New update available");
-
-  for (int i = OTA_COUNTDOWN_SECONDS; i > 0; --i) {
-    otaScreen("UPDATE AVAILABLE", "Version " + remoteVersion,
-              "Starting in " + String(i));
-    delay(1000);
-    yield();
-  }
-
-  otaScreen("Downloading update", "Please keep power", "connected");
-  ESPhttpUpdate.rebootOnUpdate(true);
-  ESPhttpUpdate.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
-
-  ESPhttpUpdate.onStart([]() {
-    Serial.println("[OTA] Download started");
-    otaScreen("Installing update", "Please wait...");
-  });
-
-  ESPhttpUpdate.onEnd([]() {
-    Serial.println("[OTA] Update complete");
-    otaScreen("Update complete", "Restarting...");
-  });
-
-  ESPhttpUpdate.onProgress([](int current, int total) {
-    int percent = total > 0 ? (current * 100 / total) : 0;
-    Serial.printf("[OTA] Progress: %d%%\n", percent);
-    otaScreen("Installing...", String(percent) + "% complete",
-              "Keep power connected");
-  });
-
-  ESPhttpUpdate.onError([](int error) {
-    Serial.printf("[OTA] Error %d: %s\n", error,
-                  ESPhttpUpdate.getLastErrorString().c_str());
-    otaScreen("Update failed", "Will retry later");
-  });
-
-  t_httpUpdate_return result = ESPhttpUpdate.update(client, firmwareURL);
-
-  if (result == HTTP_UPDATE_FAILED) {
-    Serial.printf("[OTA] Failed: %s\n",
-                  ESPhttpUpdate.getLastErrorString().c_str());
-    otaScreen("Update failed", "Will retry later");
-    otaUpdateInProgress = false;
-    delay(1800);
-  } else if (result == HTTP_UPDATE_NO_UPDATES) {
-    Serial.println("[OTA] No update installed");
-    otaUpdateInProgress = false;
-  }
-  // On success the ESP8266 reboots automatically.
-}
-
 // ======================= WEB UI =======================
 
 
@@ -5901,18 +5747,8 @@ void loop() {
   if (WiFi.status() == WL_CONNECTED) {
     if (!mdnsOn && MDNS.begin(HOSTNAME)) { MDNS.addService("http", "tcp", 80); mdnsOn = true; }
 
-    // Check immediately after WiFi becomes available, then every 60 seconds.
-    if (!otaCheckedThisConnection ||
-        (unsigned long)(now - lastOtaCheck) >= OTA_CHECK_INTERVAL_MS) {
-      otaCheckedThisConnection = true;
-      lastOtaCheck = now;
-      checkForUpdate();
-    }
-
     // Weather/forecast/world-clock services are disabled in this build.
 
-  } else {
-    otaCheckedThisConnection = false;
   }
 
   if ((long)(now - nextIdleMsg) >= 0) {
