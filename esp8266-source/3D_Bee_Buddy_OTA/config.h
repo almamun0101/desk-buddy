@@ -13,7 +13,7 @@
 
 // Current firmware version installed on this device.
 // Increase this value when you build a new firmware release.
-#define FW_VERSION      "1.0.1"
+#define FW_VERSION      "1.0.2"
 
 // ---------------- OLED ----------------
 #define OLED_I2C_ADDRESS 0x3C
