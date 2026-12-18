@@ -83,7 +83,7 @@
 #include "web_pages.h"
 
 // Firmware release identifier. GitHub Actions replaces FW_BUILD on every source push.
-#define FW_VERSION "7.1.0"
+#define FW_VERSION "7.2.0"
 #ifndef FW_BUILD
 #define FW_BUILD 0
 #endif
@@ -91,6 +91,7 @@
 // GitHub OTA: GitHub Actions publishes these two files after every source push.
 #define OTA_MANIFEST_URL "https://raw.githubusercontent.com/almamun0101/desk-buddy/main/firmware/version.json"
 static bool otaCheckedThisBoot = false;
+static bool firstFrameRendered = false;
 static unsigned long otaLastCheck = 0;
 static bool otaCheckInProgress = false;
 
@@ -4441,7 +4442,7 @@ void startupAnimation() {
     display.fillRect(0, 0, i, 64, SH110X_WHITE);
     display.setTextColor(SH110X_BLACK);
     drawCentered("BUDDY", 18, 2);
-    drawCentered("v4.3 LOVE", 38, 1);
+    drawCentered("DESK BUDDY", 38, 1);
     display.display();
     delay(15);
   }
@@ -5782,7 +5783,10 @@ void loop() {
   unsigned long now = millis();
 
   // First check as soon as WiFi is connected; retry periodically if GitHub was unreachable.
-  if (WiFi.status() == WL_CONNECTED && (!otaCheckedThisBoot || now - otaLastCheck > 300000UL)) {
+  // Never let the first GitHub request delay the first visible Buddy frame.
+  // Keep the existing screen on display while OTA checks run afterwards.
+  if (firstFrameRendered && WiFi.status() == WL_CONNECTED &&
+      (!otaCheckedThisBoot || now - otaLastCheck > 300000UL)) {
     otaCheckedThisBoot = true;
     checkGitHubOTA();
   }
@@ -5869,5 +5873,6 @@ void loop() {
     lastFrame = now;
     animationFrame++;
     renderFrame();
+    firstFrameRendered = true;
   }
 }

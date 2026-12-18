@@ -1,6 +1,6 @@
 # Desk Buddy — ESP8266 Wemos D1 mini
 
-Repository-ready firmware with GitHub boot-time OTA.
+Clean repository-ready Desk Buddy firmware with GitHub OTA. The first Buddy frame is rendered before the first OTA network request, so the OLED does not remain black while GitHub is checked.
 
 ## What happens after you push to GitHub?
 
@@ -12,7 +12,7 @@ Repository-ready firmware with GitHub boot-time OTA.
    published build number is newer than the build installed on the board, it downloads
    and installs the binary, then reboots.
 
-The firmware checks GitHub immediately after Wi-Fi becomes connected. If GitHub is
+The firmware renders Buddy first, then checks GitHub as soon as Wi-Fi is connected. If GitHub is
 temporarily unavailable, it retries every 5 minutes. OTA requires a working 2.4 GHz
 internet connection; it cannot update while only the offline setup AP is active.
 
