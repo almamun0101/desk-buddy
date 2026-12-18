@@ -1,14 +1,14 @@
 #pragma once
 
 // ---------------- Wi-Fi ----------------
-#define WIFI_SSID       "SweetHome"
-#define WIFI_PASSWORD   "YOUR_WIFI_PASSWORD"
+#define WIFI_SSID       "SweetHome 2"
+#define WIFI_PASSWORD   "01112026"
 
 // ---------------- GitHub manifest ----------------
 // Replace YOUR_USERNAME with your GitHub username.
 // Keep the repository and branch names in sync with your GitHub repository.
-#define GITHUB_OWNER    "YOUR_USERNAME"
-#define GITHUB_REPO     "3D-Bee-Buddy-OTA"
+#define GITHUB_OWNER    "almamun0101"
+#define GITHUB_REPO     "desk-buddy"
 #define GITHUB_BRANCH   "main"
 
 // Current firmware version installed on this device.
